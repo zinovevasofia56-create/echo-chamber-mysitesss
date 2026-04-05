@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Исследование Эхо-камеры</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div class="echo-container">
+        <h1>Феномен Эхо-камеры</h1>
+        <div style="text-align: center;">
+            <span class="badge">AI Powered Agent</span>
+        </div>
+
+        <div id="ai-agent">
+            <div id="chat-box">
+                <div class="agent-msg">
+                    <b>Агент:</b> Здравствуйте. Я — ваш интеллектуальный оппонент. Моя задача — помочь вам преодолеть <i>предвзятость подтверждения</i>. Какое суждение мы подвергнем критическому анализу сегодня?
+                </div>
+            </div>
+        </div>
+
+        <div class="input-group">
+            <textarea id="user-opinion" placeholder="Введите ваше утверждение для анализа..."></textarea>
+            <button id="main-btn" onclick="analyze()">Проанализировать альтернативы</button>
+        </div>
+
+        <p style="font-size: 10px; color: #a0aec0; margin-top: 20px; text-align: center;">
+            Индивидуальный школьный проект, 2026 г.
+        </p>
+    </div>
+
+    <script>
+        async function analyze() {
+            const input = document.getElementById('user-opinion');
+            const chatBox = document.getElementById('chat-box');
+            const userText = input.value.trim();
+
+            if (!userText) {
+                alert("Пожалуйста, введите текст!");
+                return;
+            }
+
+            // МАГИЯ: Запрашиваем токен у пользователя и сохраняем в памяти браузера
+            let realToken = localStorage.getItem('hf_secret_token');
+            if (!realToken) {
+                realToken = prompt("Система безопасности: Введите ваш API токен Hugging Face (начинается на hf_):");
+                if (!realToken) {
+                    alert("Без токена нейросеть не сможет работать!");
+                    return;
+                }
+                // Сохраняем, чтобы не вводить каждый раз
+                localStorage.setItem('hf_secret_token', realToken.trim());
+            }
+
+            chatBox.innerHTML += `<div class="user-msg">Вы: ${userText}</div>`;
+            input.value = "";
+
+            const typing = document.createElement("div");
+            typing.className = "agent-msg";
+            typing.innerHTML = "<b>Агент:</b> Формирую критический анализ...";
+            chatBox.appendChild(typing);
+
+            const agentContainer = document.getElementById('ai-agent');
+            agentContainer.scrollTop = agentContainer.scrollHeight;
+
+            try {
+                const targetUrl = "https://api-inference.huggingface.co/v1/chat/completions";
+
+                const response = await fetch(targetUrl, {
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Authorization": `Bearer ${realToken}`
+                    },
+                    method: "POST",
+                    body: JSON.stringify({
+                        model: "microsoft/Phi-3-mini-4k-instruct",
+                        messages: [
+                            { role: "system", content: "Ты — эксперт-социолог. Твоя задача — кратко, вежливо и аргументированно оспорить мнение пользователя на русском языке, чтобы помочь ему увидеть ситуацию с другой стороны." },
+                            { role: "user", content: userText }
+                        ],
+                        max_tokens: 300,
+                        temperature: 0.7
+                    }),
+                });
+
+                const textResponse = await response.text();
+
+                if (!response.ok) {
+                    if (response.status === 401 || response.status === 403) {
+                        // Если токен неверный - удаляем его из памяти браузера
+                        localStorage.removeItem('hf_secret_token');
+                        typing.innerHTML = `<b>Агент:</b> Ошибка 401. Токен отклонен или заблокирован. Я удалил его из памяти. Обновите страницу и введите правильный токен с галочкой!`;
+                    } else if (response.status === 503) {
+                        typing.innerHTML = `<b>Агент:</b> Модель ИИ сейчас просыпается (около 20 сек). Подождите немного и попробуйте еще раз!`;
+                    } else {
+                        typing.innerHTML = `<b>Агент:</b> Ошибка сервера (${response.status}).`;
+                    }
+                    console.error("Детали:", textResponse);
+                    agentContainer.scrollTop = agentContainer.scrollHeight;
+                    return;
+                }
+
+                const result = JSON.parse(textResponse);
+                let aiText = "Интересная мысль, но давайте взглянем с другой стороны...";
+
+                if (result.choices && result.choices.length > 0 && result.choices[0].message) {
+                    aiText = result.choices[0].message.content.trim();
+                }
+
+                typing.innerHTML = `<b>Агент:</b> ${aiText}`;
+
+            } catch (e) {
+                if (e.message.includes("Failed to fetch")) {
+                    typing.innerHTML = `<b>Агент:</b> Ошибка связи (CORS/Fetch). 1) Проверьте, не блокирует ли Яндекс.Браузер запросы (значок щита в адресной строке). 2) Ваш токен мог быть аннулирован.`;
+                } else {
+                    typing.innerHTML = `<b>Агент:</b> Техническая ошибка: ${e.message}.`;
+                }
+                console.error("Критическая ошибка:", e);
+            }
+
+            agentContainer.scrollTop = agentContainer.scrollHeight;
+        }
+    </script>
+</body>
+</html>
